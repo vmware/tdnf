@@ -39,6 +39,7 @@ if grep -qw "Fedora" ${rel_file}; then
     libasan
     libubsan
     make
+    openssl
     python3-flake8
     rpm-devel
     rpm-sign
