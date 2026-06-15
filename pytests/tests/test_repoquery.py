@@ -353,6 +353,15 @@ def test_queryformat(utils):
     assert '\n'.join(ret['stdout']).startswith("http://localhost:8080/photon-test")
 
 
+def test_repoquery_wildcard_whatrequires(utils):
+    ret = utils.run(['tdnf',
+                     'repoquery',
+                     '--whatrequires',
+                     'tdnf*'])
+    assert ret['retval'] == 0
+    assert 'tdnf-repoquery-requires' in '\n'.join(ret['stdout'])
+
+
 def test_package_not_found(utils):
     pkg = "this-package-does-not-exist"
     ret = utils.run(["tdnf", "repoquery", pkg])
