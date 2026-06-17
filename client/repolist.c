@@ -737,7 +737,7 @@ error:
     {
         *ppRepos = NULL;
     }
-    TDNF_SAFE_FREE_MEMORY(pRepo);
+    TDNFFreeRepos(pRepo);
     if(pRepos)
     {
         TDNFFreeReposInternal(pRepos);
