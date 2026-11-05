@@ -2000,7 +2000,7 @@ SolvReportProblems(
                 if (dwSkipProblem != SKIPPROBLEM_NONE &&
                     type == SOLVER_RULE_PKG_REQUIRES)
                 {
-                    if (!check_for_providers(pSack, type, pszSubProblem, prv_pkgname))
+                    if (!check_for_providers(pSack, type, pszSubProblem, &pszPrevPkgname))
                     {
                         continue;
                     }
