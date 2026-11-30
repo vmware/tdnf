@@ -38,6 +38,7 @@ class Server:
         self.connections = 0
         self.rpm_requests = 0
         self.fail = None    # RPM file name to answer with 404
+        self.fail_delay = 0  # extra delay before that 404
         server = self
 
         class Handler(SimpleHTTPRequestHandler):
@@ -63,6 +64,7 @@ class Server:
                 try:
                     time.sleep(RPM_DELAY)
                     if server.fail and self.path.endswith('/' + server.fail):
+                        time.sleep(server.fail_delay)
                         self.send_error(404)
                     else:
                         super().do_GET()
@@ -192,3 +194,35 @@ def test_parallel_download_failure(utils, env):
     # transfers aborted by the failure leave no temporary files behind
     assert not [p for p in env['rpm_cache'].iterdir() if '.tmp' in p.name]
     assert not (env['rpm_cache'] / failing).exists()
+
+
+def assert_no_cached_rpms(env):
+    cache = env['rpm_cache']
+    assert not cache.exists() or not list(cache.iterdir())
+
+
+def test_parallel_download_failure_cleans_cache(utils, env):
+    # without keepcache, packages downloaded before a failed download are
+    # removed again
+    server = env['server']
+    server.fail = env['sources'][PKGNAMES[0]].name
+    # let all other packages finish first
+    server.fail_delay = RPM_DELAY * len(PKGNAMES)
+
+    ret = utils.run(env['command'] + ['install', '-y', *PKGNAMES])
+    assert ret['retval'] != 0
+    assert_no_cached_rpms(env)
+
+
+def test_parallel_download_bad_package_cleans_cache(utils, env):
+    # without keepcache, all downloaded packages are removed when one of them
+    # fails its checks, also those that were not checked yet
+    source = env['sources'][PKGNAMES[len(PKGNAMES) // 2]]
+    data = bytearray(source.read_bytes())
+    data[-1] ^= 0xff
+    source.write_bytes(data)
+
+    ret = utils.run(env['command'] + ['install', '-y', *PKGNAMES])
+    assert ret['retval'] != 0
+    assert 'Checksum FAILED' in '\n'.join(ret['stderr'])
+    assert_no_cached_rpms(env)

@@ -548,11 +548,17 @@ error:
  * Download all packages of a transaction that are not available locally,
  * in parallel, before they are checked and added to the transaction one by
  * one.
+ *
+ * The paths of the files to download are returned in *pppszFiles, also on
+ * error, so the caller can remove those that were downloaded if the
+ * transaction cannot be set up. Free them with TDNFFreeStringArrayWithCount().
  */
 static uint32_t
 TDNFDownloadTransactionPkgs(
     PTDNF pTdnf,
-    PTDNF_SOLVED_PKG_INFO pSolvedInfo
+    PTDNF_SOLVED_PKG_INFO pSolvedInfo,
+    char ***pppszFiles,
+    size_t *pnFiles
     )
 {
     uint32_t dwError = 0;
@@ -625,18 +631,63 @@ TDNFDownloadTransactionPkgs(
     BAIL_ON_TDNF_ERROR(dwError);
 
 cleanup:
-    if (ppszFiles)
-    {
-        for (i = 0; i < nItems; i++)
-        {
-            TDNF_SAFE_FREE_MEMORY(ppszFiles[i]);
-        }
-        TDNFFreeMemory(ppszFiles);
-    }
+    *pppszFiles = ppszFiles;
+    *pnFiles = nItems;
     TDNF_SAFE_FREE_MEMORY(pItems);
     return dwError;
 error:
     goto cleanup;
+}
+
+static int
+TDNFIsCachedRpm(
+    PTDNF_CACHED_RPM_LIST pCachedRpmsList,
+    const char *pszFilePath
+    )
+{
+    PTDNF_CACHED_RPM_ENTRY pCur = NULL;
+
+    for (pCur = pCachedRpmsList ? pCachedRpmsList->pHead : NULL;
+         pCur;
+         pCur = pCur->pNext)
+    {
+        if (pCur->pszFilePath && !strcmp(pCur->pszFilePath, pszFilePath))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * Remove the packages TDNFDownloadTransactionPkgs() downloaded to the cache
+ * when the transaction could not be set up and the cache is not kept.
+ * Packages already added to the transaction are in pTS->pCachedRpmsArray
+ * and removed by TDNFRpmCleanupTS().
+ */
+static void
+TDNFRemoveDownloadedPkgs(
+    PTDNFRPMTS pTS,
+    PTDNF pTdnf,
+    char **ppszFiles,
+    size_t nFiles
+    )
+{
+    size_t i;
+
+    if (pTdnf->pConf->nKeepCache || pTdnf->pArgs->nDownloadOnly)
+    {
+        return;
+    }
+    for (i = 0; i < nFiles; i++)
+    {
+        if (ppszFiles[i] &&
+            !TDNFIsCachedRpm(pTS->pCachedRpmsArray, ppszFiles[i]) &&
+            unlink(ppszFiles[i]) && errno != ENOENT)
+        {
+            pr_err("could not remove %s: %s\n", ppszFiles[i], strerror(errno));
+        }
+    }
 }
 
 uint32_t
@@ -647,6 +698,8 @@ TDNFPopulateTransaction(
     )
 {
     uint32_t dwError = 0;
+    char **ppszDownloaded = NULL;
+    size_t nDownloaded = 0;
 
     /* Check all packages before downloading any of them. */
     dwError = TDNFCheckPkgChecksumTypes(pSolvedInfo->pPkgsToInstall);
@@ -658,7 +711,8 @@ TDNFPopulateTransaction(
     dwError = TDNFCheckPkgChecksumTypes(pSolvedInfo->pPkgsToDowngrade);
     BAIL_ON_TDNF_ERROR(dwError);
 
-    dwError = TDNFDownloadTransactionPkgs(pTdnf, pSolvedInfo);
+    dwError = TDNFDownloadTransactionPkgs(pTdnf, pSolvedInfo,
+                                          &ppszDownloaded, &nDownloaded);
     BAIL_ON_TDNF_ERROR(dwError);
 
     if(pSolvedInfo->pPkgsToInstall)
@@ -719,9 +773,11 @@ TDNFPopulateTransaction(
     }
 
 cleanup:
+    TDNFFreeStringArrayWithCount(ppszDownloaded, (int)nDownloaded);
     return dwError;
 
 error:
+    TDNFRemoveDownloadedPkgs(pTS, pTdnf, ppszDownloaded, nDownloaded);
     goto cleanup;
 }
 
