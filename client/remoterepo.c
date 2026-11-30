@@ -510,6 +510,8 @@ TDNFXferClearLine(
     if (pProgress->nLineLen)
     {
         pr_info("\r%*s\r", (int)pProgress->nLineLen, "");
+        /* Messages that follow may go to unbuffered stderr. */
+        fflush(stdout);
         pProgress->nLineLen = 0;
     }
 }
