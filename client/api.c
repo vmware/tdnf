@@ -1102,11 +1102,50 @@ error:
 }
 
 /*
+ * After a failed download, the packages that were downloaded are not checked
+ * by TDNFRepoSync(). With --gpgcheck, check them here and delete those that
+ * fail, so no unverified packages are left in the download path.
+ */
+static void
+TDNFRepoSyncCheckDownloadedPkgs(
+    PTDNFRPMTS pTS,
+    PTDNF pTdnf,
+    PTDNF_DOWNLOAD_ITEM pItems,
+    size_t nItems
+    )
+{
+    size_t i;
+
+    for (i = 0; i < nItems; i++)
+    {
+        uint32_t dwError = 0;
+
+        if (access(pItems[i].pszFile, F_OK))
+        {
+            continue;
+        }
+        dwError = TDNFGPGCheckPackage(pTS, pTdnf, pItems[i].pRepo,
+                                      pItems[i].pszFile, NULL);
+        if (dwError)
+        {
+            pr_crit("checking package %s failed: %d, deleting\n",
+                    pItems[i].pszFile, dwError);
+            if (remove(pItems[i].pszFile) < 0)
+            {
+                pr_crit("unable to remove %s: %s\n", pItems[i].pszFile,
+                        strerror(errno));
+            }
+        }
+    }
+}
+
+/*
  * Download all packages to sync that are missing, in parallel. They are
  * checked afterwards by TDNFRepoSync(), which then finds them in place.
  */
 static uint32_t
 TDNFRepoSyncDownloadPkgs(
+    PTDNFRPMTS pTS,
     PTDNF pTdnf,
     PTDNF_REPOSYNC_ARGS pReposyncArgs,
     const char *pszRootPath,
@@ -1196,6 +1235,10 @@ TDNFRepoSyncDownloadPkgs(
     }
 
     dwError = TDNFDownloadFiles(pTdnf, pItems, nItems);
+    if (dwError && pReposyncArgs->nGPGCheck)
+    {
+        TDNFRepoSyncCheckDownloadedPkgs(pTS, pTdnf, pItems, nItems);
+    }
     BAIL_ON_TDNF_ERROR(dwError);
 
 cleanup:
@@ -1329,8 +1372,8 @@ TDNFRepoSync(
 
     if (!pReposyncArgs->nPrintUrlsOnly)
     {
-        dwError = TDNFRepoSyncDownloadPkgs(pTdnf, pReposyncArgs, pszRootPath,
-                                           pPkgInfos);
+        dwError = TDNFRepoSyncDownloadPkgs(&ts, pTdnf, pReposyncArgs,
+                                           pszRootPath, pPkgInfos);
         BAIL_ON_TDNF_ERROR(dwError);
     }
 

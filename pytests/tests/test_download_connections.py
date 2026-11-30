@@ -247,3 +247,48 @@ def test_parallel_reposync(utils, env, tmp_path):
     assert ret['retval'] == 0, ret
     assert server.rpm_requests == 0
     assert_downloaded(env, downloaddir / REPONAME / 'RPMS')
+
+
+def gpg_pubkeys(utils):
+    ret = utils._run("rpm -qa 'gpg-pubkey*'")
+    return set(ret['stdout']) if ret['retval'] == 0 else set()
+
+
+@pytest.mark.parametrize('trusted', [False, True])
+def test_parallel_reposync_failure_gpgcheck(utils, env, tmp_path, trusted):
+    # with --gpgcheck, packages downloaded before a failed download are
+    # checked too, and deleted if they fail
+    repofile = tmp_path / 'repos.d' / f'{REPONAME}.repo'
+    repoconf = repofile.read_text().replace('gpgcheck=0', 'gpgcheck=1')
+    if trusted:
+        keypath = Path(utils.config['repo_path'], 'photon-test', 'keys',
+                       'pubkey.asc')
+        repoconf += f'gpgkey=file://{keypath}\n'
+    repofile.write_text(repoconf)
+    server = env['server']
+    failing = env['sources'][PKGNAMES[0]].name
+    server.fail = failing
+    # let all other packages finish first
+    server.fail_delay = RPM_DELAY * len(PKGNAMES)
+    downloaddir = tmp_path / 'sync'
+    downloaddir.mkdir()
+
+    keys = gpg_pubkeys(utils)
+    try:
+        ret = utils.run(env['command'] + ['-y',
+                                          '--setopt=max_parallel_downloads=3',
+                                          'reposync', '--gpgcheck',
+                                          f'--download-path={downloaddir}'])
+    finally:
+        # don't leave the imported key to tests that expect it missing
+        for key in gpg_pubkeys(utils) - keys:
+            assert utils._run(f'rpm -e {key}')['retval'] == 0
+    assert ret['retval'] != 0
+    synced = downloaddir / REPONAME / 'RPMS'
+    rpms = sorted(p.name for p in synced.iterdir())
+    if trusted:
+        assert rpms == sorted(source.name
+                              for source in env['sources'].values()
+                              if source.name != failing)
+    else:
+        assert rpms == []
