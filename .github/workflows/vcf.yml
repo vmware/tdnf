@@ -39,10 +39,11 @@ jobs:
                   cp -r photon/SRPMS/ ${HOME}/artifacts/tdnf/${GITHUB_SHA::7}/
                   cd ${HOME}/artifacts/tdnf/${GITHUB_SHA::7} && createrepo .
 
-            - name: set symlink for dev
+            - name: set symlink for main
               run: |
-                  if [[ "${{ github.ref_name }}" == "dev" ]] ; then
-                      cd ${HOME}/artifacts/tdnf/ && rm -f dev && ln -fs ${GITHUB_SHA::7} ./dev
+                  # "dev" is the old name of the default branch, kept for existing consumers
+                  if [[ "${{ github.ref_name }}" == "main" ]] ; then
+                      cd ${HOME}/artifacts/tdnf/ && rm -f main dev && ln -fs ${GITHUB_SHA::7} ./main && ln -fs ${GITHUB_SHA::7} ./dev
                   fi
 
     cayman_poi:

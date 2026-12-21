@@ -44,12 +44,12 @@ The repo contains workflows in the `.github` directory. These will be executed w
 
 ### Staying In Sync With Upstream
 
-When your branch gets out of sync with the `dev` branch, use the following to update:
+When your branch gets out of sync with the `main` branch, use the following to update:
 
 ``` shell
 git checkout topic/yourname/feature
 git fetch -a
-git rebase dev
+git rebase main
 git push -f yourrepo
 ```
 
@@ -74,7 +74,7 @@ If you need to squash changes into an earlier commit, you can use:
 ``` bash
 git add path/to/files
 git commit
-git rebase -i dev
+git rebase -i main
 git push -f yourfork
 ```
 
