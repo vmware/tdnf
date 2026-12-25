@@ -762,7 +762,7 @@ TDNFAddCmdLinePackages(
 
         if (fnmatch("*.src.rpm", pszPkgName, 0) == 0) {
             if (!pCmdArgs->nSource && !pCmdArgs->nBuildDeps) {
-                pr_err("package '%s' appears to be a source rpm - use --source to install, or --builddeps to install its build depenfdencies\n", pszPkgName);
+                pr_err("package '%s' appears to be a source rpm - use --source to install, or --builddeps to install its build dependencies\n", pszPkgName);
                 dwError = ERROR_TDNF_INVALID_PARAMETER;
             }
         } else {
